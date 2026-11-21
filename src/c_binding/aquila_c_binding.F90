@@ -14,60 +14,65 @@ type, bind(c) :: error_status_t
    character(kind=c_char, len=1) :: message(128)
 end type
 
-integer(c_int), parameter :: status_ok = 0
-integer(c_int), parameter :: status_error = 1
-integer(c_int), parameter :: status_err_shape_mismatch = 100
-integer(c_int), parameter :: status_err_empty_buffer = 101
+! the numbers live in aquila_status.h, shared with the C and C++ side
+#include "aquila_status.h"
+
+integer(c_int), parameter :: status_ok = AQ_STATUS_OK
+integer(c_int), parameter :: status_error = AQ_STATUS_ERROR
+integer(c_int), parameter :: status_invalid_argument = AQ_STATUS_INVALID_ARGUMENT
+integer(c_int), parameter :: status_insufficient_data = AQ_STATUS_INSUFFICIENT_DATA
 
 contains
 
-pure function check_err(status)
-   type(error_status_t), intent(in) :: status
+pure function check_err(err)
+   type(error_status_t), intent(in) :: err
    logical :: check_err
 
-   check_err = status%status /= status_ok
+   check_err = err%status /= status_ok
 end function
 
-pure subroutine reset_err(status)
-   type(error_status_t), intent(inout) :: status
+pure subroutine reset_err(err)
+   type(error_status_t), intent(inout), optional :: err
 
-   status % status = status_ok
-   status % message(1) = achar(0, kind=c_char)
+   if (.not. present(err)) return
+
+   err % status = status_ok
+   err % message(1) = achar(0, kind=c_char)
 end subroutine
 
-subroutine print_err(status)
-   type(error_status_t) :: status
+subroutine print_err(err)
+   type(error_status_t) :: err
    character(len=128) :: err_buf
 
-   call c_f_string(status%message, err_buf)
+   call c_f_string(err%message, err_buf)
 
-   select case (status%status)
+   select case (err%status)
    case (status_ok)
       return
    case(status_error)
       write (*, '(a,a)') 'error: ', trim(err_buf)
       return
    case default
-      write (*, '(a,i0,a,a)') 'error (code=', status%status, '): ', trim(err_buf)
+      write (*, '(a,i0,a,a)') 'error (code=', err%status, '): ', trim(err_buf)
       return
    end select
 end subroutine
 
-pure subroutine set_err(status, code, msg)
-   type(error_status_t), intent(inout) :: status
+pure subroutine set_err(err, code, msg)
+   type(error_status_t), intent(inout) :: err
    integer(c_int), intent(in), optional :: code
    character(len=*), intent(in), optional :: msg
 
    if (present(code)) then
-      status%status = code
+      err%status = code
    else
-      status%status = status_error
+      err%status = status_error
    end if
 
    if (present(msg)) then
-      call f_2c_string(msg, status%message, size(status%message))
+      call f_2c_string(msg, err%message, size(err%message))
    else
-      status % message(1) = achar(0, kind=c_char)
+      err % message(1) = achar(0, kind=c_char)
    end if
 end subroutine
 
@@ -113,33 +118,33 @@ subroutine c_f_string(c_str, f_str)
 
 end subroutine
 
-! counterparts of the pure_forbid / failed pair in globals, for code that
-! reports through error_status_t instead of a bare integer code
+! error handling through error_status_t: seterr_if sets the error when the
+! condition holds, failed tests whether an error is set
 
-pure subroutine pure_forbid_err(check, status, code, msg)
+pure subroutine seterr_if(check, err, code, msg)
    logical, intent(in) :: check
-   type(error_status_t), intent(inout), optional :: status
+   type(error_status_t), intent(inout), optional :: err
    integer(c_int), intent(in) :: code
    character(len=*), intent(in) :: msg
 
-   if (present(status)) call reset_err(status)
+   call reset_err(err)
    if (.not. check) return
 
-   if (present(status)) then
-      call set_err(status, code, msg)
+   if (present(err)) then
+      call set_err(err, code, msg)
       return
    end if
 
    error stop msg
 end subroutine
 
-pure function failed_err(status)
-   type(error_status_t), intent(in), optional :: status
-   logical :: failed_err
+pure function failed(err)
+   type(error_status_t), intent(in), optional :: err
+   logical :: failed
 
-   failed_err = .false.
-   if (.not. present(status)) return
-   failed_err = status%status /= status_ok
+   failed = .false.
+   if (.not. present(err)) return
+   failed = err%status /= status_ok
 end function
 
 pure subroutine f_2c_string(f_str, c_str, n)

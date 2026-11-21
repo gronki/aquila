@@ -27,7 +27,7 @@ ValuePtr NormalizeOp::run(Ptr<SequenceValue> buffers, const Real &margin) const
     normalize_offset_gain(
         buf_inputs.data(), buf_outputs.data(), buf_inputs.size(), margin, &err);
     if (err.status)
-        throw std::string(err.message);
+        throw std::runtime_error(std::string("normalize failed: ") + err.message);
     return Ptr<SequenceValue>::make(std::move(items));
 }
 

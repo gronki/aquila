@@ -216,16 +216,22 @@ end function
 
  !----------------------------------------------------------------------------!
 
-pure subroutine outliers_2d_mask(im, msk, kap, niter, av, sd)
+pure subroutine outliers_2d_mask(im, msk, kap, niter, av, sd, err)
    use ieee_arithmetic, only: ieee_is_normal
    use iso_fortran_env, only: int64
+   use aquila_c_binding, only: error_status_t, reset_err, seterr_if, &
+      failed, status_insufficient_data
 
    real(r32_k), intent(in) :: im(:,:), kap
    integer, intent(in) :: niter
    logical, intent(inout) :: msk(:,:)
    real(r32_k), intent(out) :: av, sd
+   type(error_status_t), intent(inout), optional :: err
    integer :: i
    integer(int64) :: nn, cn
+
+   ! the loop may converge and exit before any check runs
+   if (present(err)) call reset_err(err)
 
    do i = 1, niter
       call avsd(im, msk, av, sd)
@@ -235,18 +241,21 @@ pure subroutine outliers_2d_mask(im, msk, kap, niter, av, sd)
 
       cn = count(msk, kind=int64)
       if ( cn == nn ) exit
-      if ( cn == 0 ) error stop 'all data rejected'
+      call seterr_if(cn == 0, err, status_insufficient_data, 'all data rejected')
+      if (failed(err)) return
    end do
 end subroutine
 
-pure subroutine outliers_2d(im, kap, niter, av, sd)
+pure subroutine outliers_2d(im, kap, niter, av, sd, err)
+   use aquila_c_binding, only: error_status_t
    real(r32_k), intent(in) :: im(:,:), kap
    integer, intent(in) :: niter
    real(r32_k), intent(out) :: av, sd
+   type(error_status_t), intent(inout), optional :: err
    logical, allocatable :: msk(:,:)
 
    allocate(msk(size(im, 1), size(im, 2))); msk(:,:) = .true.
-   call outliers_2d_mask(im, msk, kap, niter, av, sd)
+   call outliers_2d_mask(im, msk, kap, niter, av, sd, err)
    deallocate(msk)
 end subroutine
 
@@ -255,21 +264,21 @@ end subroutine
 ! Same clipping as outliers, except that the expected value is given instead
 ! of being measured: only the dispersion around it is re-estimated.
 
-pure subroutine outliers_fixed_2d_mask(im, msk, kap, niter, av, sd, error_status)
+pure subroutine outliers_fixed_2d_mask(im, msk, kap, niter, av, sd, err)
    use iso_fortran_env, only: int64
-   use aquila_c_binding, only: error_status_t, reset_err, pure_forbid_err, &
-      failed_err, status_error
+   use aquila_c_binding, only: error_status_t, reset_err, seterr_if, &
+      failed, status_insufficient_data
 
    real(r32_k), intent(in) :: im(:,:), kap, av
    integer, intent(in) :: niter
    logical, intent(inout) :: msk(:,:)
    real(r32_k), intent(out) :: sd
-   type(error_status_t), intent(inout), optional :: error_status
+   type(error_status_t), intent(inout), optional :: err
    integer :: i
    integer(int64) :: nn, cn
 
    ! the loop may converge and exit before any check runs
-   if (present(error_status)) call reset_err(error_status)
+   if (present(err)) call reset_err(err)
 
    do i = 1, niter
       nn = count(msk, kind=int64)
@@ -280,21 +289,21 @@ pure subroutine outliers_fixed_2d_mask(im, msk, kap, niter, av, sd, error_status
 
       cn = count(msk, kind=int64)
       if ( cn == nn ) exit
-      call pure_forbid_err(cn == 0, error_status, status_error, 'all data rejected')
-      if (failed_err(error_status)) return
+      call seterr_if(cn == 0, err, status_insufficient_data, 'all data rejected')
+      if (failed(err)) return
    end do
 end subroutine
 
-pure subroutine outliers_fixed_2d(im, kap, niter, av, sd, error_status)
+pure subroutine outliers_fixed_2d(im, kap, niter, av, sd, err)
    use aquila_c_binding, only: error_status_t
    real(r32_k), intent(in) :: im(:,:), kap, av
    integer, intent(in) :: niter
    real(r32_k), intent(out) :: sd
-   type(error_status_t), intent(inout), optional :: error_status
+   type(error_status_t), intent(inout), optional :: err
    logical, allocatable :: msk(:,:)
 
    allocate(msk(size(im, 1), size(im, 2))); msk(:,:) = .true.
-   call outliers_fixed_2d_mask(im, msk, kap, niter, av, sd, error_status)
+   call outliers_fixed_2d_mask(im, msk, kap, niter, av, sd, err)
    deallocate(msk)
 end subroutine
 
@@ -379,15 +388,20 @@ end function
 
  !----------------------------------------------------------------------------!
 
-pure subroutine linfit_r32(x, y, a, b)
+pure subroutine linfit_r32(x, y, a, b, err)
    use iso_fortran_env, only: int64
+   use aquila_c_binding, only: error_status_t, seterr_if, failed, &
+      status_invalid_argument
    real(r32_k), dimension(:), intent(in) :: x, y
    ! logical, dimension(:), intent(in), optional :: mask
    real(r32_k), intent(out) :: a, b
+   type(error_status_t), intent(inout), optional :: err
    real(r32_k) :: xm, ym
    integer(int64) :: n
 
-   if (size(x) /= size(y)) error stop
+   call seterr_if(size(x) /= size(y), err, status_invalid_argument, &
+      'linfit: x and y differ in size')
+   if (failed(err)) return
 
    n = size(x, kind=int64)
    xm = sum(x) / real(n, r32_k)
@@ -397,15 +411,20 @@ pure subroutine linfit_r32(x, y, a, b)
    b = sum(y - a * x) / real(n, r32_k)
 end subroutine
 
-pure subroutine linfit_r64(x, y, a, b)
+pure subroutine linfit_r64(x, y, a, b, err)
    use iso_fortran_env, only: int64
+   use aquila_c_binding, only: error_status_t, seterr_if, failed, &
+      status_invalid_argument
    real(r64_k), dimension(:), intent(in) :: x, y
    ! logical, dimension(:), intent(in), optional :: mask
    real(r64_k), intent(out) :: a, b
+   type(error_status_t), intent(inout), optional :: err
    real(r64_k) :: xm, ym
    integer(int64) :: n
 
-   if (size(x) /= size(y)) error stop
+   call seterr_if(size(x) /= size(y), err, status_invalid_argument, &
+      'linfit: x and y differ in size')
+   if (failed(err)) return
 
    n = size(x, kind=int64)
    xm = sum(x) / n
@@ -419,19 +438,19 @@ end subroutine
 
 ! Least squares plane z = a * x + b * y + c through scattered points.
 
-pure subroutine linfit2d_r32(x, y, z, a, b, c, error_status)
+pure subroutine linfit2d_r32(x, y, z, a, b, c, err)
    use iso_fortran_env, only: int64
-   use aquila_c_binding, only: error_status_t, pure_forbid_err, failed_err, &
-      status_error, status_err_shape_mismatch
+   use aquila_c_binding, only: error_status_t, seterr_if, failed, &
+      status_insufficient_data, status_invalid_argument
    real(r32_k), dimension(:), intent(in) :: x, y, z
    real(r32_k), intent(out) :: a, b, c
-   type(error_status_t), intent(inout), optional :: error_status
+   type(error_status_t), intent(inout), optional :: err
    real(r32_k) :: xm, ym, zm, sxx, syy, sxy, sxz, syz, det
    integer(int64) :: n
 
-   call pure_forbid_err(size(x) /= size(y) .or. size(x) /= size(z), error_status, &
-      status_err_shape_mismatch, 'linfit2d: x, y and z differ in size')
-   if (failed_err(error_status)) return
+   call seterr_if(size(x) /= size(y) .or. size(x) /= size(z), err, &
+      status_invalid_argument, 'linfit2d: x, y and z differ in size')
+   if (failed(err)) return
 
    n = size(x, kind=int64)
    xm = sum(x) / real(n, r32_k)
@@ -447,28 +466,28 @@ pure subroutine linfit2d_r32(x, y, z, a, b, c, error_status)
    det = sxx * syy - sxy**2
 
    ! no plane is determined if every sample sits on one line
-   call pure_forbid_err(det == 0, error_status, status_error, &
+   call seterr_if(det == 0, err, status_insufficient_data, &
       'linfit2d: samples are collinear')
-   if (failed_err(error_status)) return
+   if (failed(err)) return
 
    a = (sxz * syy - syz * sxy) / det
    b = (syz * sxx - sxz * sxy) / det
    c = zm - a * xm - b * ym
 end subroutine
 
-pure subroutine linfit2d_r64(x, y, z, a, b, c, error_status)
+pure subroutine linfit2d_r64(x, y, z, a, b, c, err)
    use iso_fortran_env, only: int64
-   use aquila_c_binding, only: error_status_t, pure_forbid_err, failed_err, &
-      status_error, status_err_shape_mismatch
+   use aquila_c_binding, only: error_status_t, seterr_if, failed, &
+      status_insufficient_data, status_invalid_argument
    real(r64_k), dimension(:), intent(in) :: x, y, z
    real(r64_k), intent(out) :: a, b, c
-   type(error_status_t), intent(inout), optional :: error_status
+   type(error_status_t), intent(inout), optional :: err
    real(r64_k) :: xm, ym, zm, sxx, syy, sxy, sxz, syz, det
    integer(int64) :: n
 
-   call pure_forbid_err(size(x) /= size(y) .or. size(x) /= size(z), error_status, &
-      status_err_shape_mismatch, 'linfit2d: x, y and z differ in size')
-   if (failed_err(error_status)) return
+   call seterr_if(size(x) /= size(y) .or. size(x) /= size(z), err, &
+      status_invalid_argument, 'linfit2d: x, y and z differ in size')
+   if (failed(err)) return
 
    n = size(x, kind=int64)
    xm = sum(x) / n
@@ -484,9 +503,9 @@ pure subroutine linfit2d_r64(x, y, z, a, b, c, error_status)
    det = sxx * syy - sxy**2
 
    ! no plane is determined if every sample sits on one line
-   call pure_forbid_err(det == 0, error_status, status_error, &
+   call seterr_if(det == 0, err, status_insufficient_data, &
       'linfit2d: samples are collinear')
-   if (failed_err(error_status)) return
+   if (failed(err)) return
 
    a = (sxz * syy - syz * sxy) / det
    b = (syz * sxx - sxz * sxy) / det
@@ -690,14 +709,19 @@ end function
 
 
 
-pure subroutine sigclip3_r32(x, msk, kap, av, sd, mode, fix_av)
+pure subroutine sigclip3_r32(x, msk, kap, av, sd, mode, fix_av, err)
+   use aquila_c_binding, only: error_status_t, reset_err, seterr_if, &
+      status_invalid_argument
    real(r32_k), intent(in) :: x(:), kap
    real(r32_k), intent(out) :: av, sd
    real(r32_k), intent(in), optional :: fix_av
    integer, intent(in), optional :: mode
+   type(error_status_t), intent(inout), optional :: err
    integer :: mode_
    logical, intent(inout) :: msk(:)
    integer(int64) :: i, imax, mask_count
+
+   if (present(err)) call reset_err(err)
 
    mode_ = clip_both
    if (present(mode)) mode_ = mode
@@ -717,7 +741,8 @@ pure subroutine sigclip3_r32(x, msk, kap, av, sd, mode, fix_av)
       case (clip_lo)
          imax = minloc(x, 1, msk, kind=int64)
       case default
-         error stop "incorrect mode value in sigclip3!"
+         call seterr_if(.true., err, status_invalid_argument, "incorrect mode value in sigclip3!")
+         return
       end select
 
       msk(imax) = .false.
@@ -741,14 +766,19 @@ pure subroutine sigclip3_r32(x, msk, kap, av, sd, mode, fix_av)
 
 end subroutine
 
-pure subroutine sigclip3_r64(x, msk, kap, av, sd, mode, fix_av)
+pure subroutine sigclip3_r64(x, msk, kap, av, sd, mode, fix_av, err)
+   use aquila_c_binding, only: error_status_t, reset_err, seterr_if, &
+      status_invalid_argument
    real(r64_k), intent(in) :: x(:), kap
    real(r64_k), intent(out) :: av, sd
    real(r64_k), intent(in), optional :: fix_av
    integer, intent(in), optional :: mode
+   type(error_status_t), intent(inout), optional :: err
    integer :: mode_
    logical, intent(inout) :: msk(:)
    integer(int64) :: i, imax, mask_count
+
+   if (present(err)) call reset_err(err)
 
    mode_ = clip_both
    if (present(mode)) mode_ = mode
@@ -768,7 +798,8 @@ pure subroutine sigclip3_r64(x, msk, kap, av, sd, mode, fix_av)
       case (clip_lo)
          imax = minloc(x, 1, msk, kind=int64)
       case default
-         error stop "incorrect mode value in sigclip3!"
+         call seterr_if(.true., err, status_invalid_argument, "incorrect mode value in sigclip3!")
+         return
       end select
 
       msk(imax) = .false.

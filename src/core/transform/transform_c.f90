@@ -32,7 +32,7 @@ subroutine alloc_transform(typ_str, scale, f_tran, err)
    case ("affine")
       f_tran = transform_affine_t(scale)
    case default
-      call set_err(err, msg="unknown transform: " // trim(typ_str))
+      call set_err(err, code=status_invalid_argument, msg="unknown transform: " // trim(typ_str))
    end select
 end subroutine
 
@@ -52,7 +52,7 @@ subroutine c_to_f_transform(c_tran, f_tran, err)
 
    npar = f_tran%npar()
    if (npar /= c_tran % npar) then
-      call set_err(err, msg="wrong number of transform parameters")
+      call set_err(err, code=status_invalid_argument, msg="wrong number of transform parameters")
       return
    end if
    f_tran%vec = c_tran%vec
@@ -72,7 +72,7 @@ subroutine f_to_c_transform(f_tran, c_tran, err)
    type is (transform_affine_t)
       typ_str = "affine"
    class default
-      call set_err(err, msg="unsupported transform.")
+      call set_err(err, code=status_invalid_argument, msg="unsupported transform.")
       return
    end select
 

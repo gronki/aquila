@@ -14,10 +14,7 @@
 
 #define AQUILA_VERSION "261011"
 
-#define AQ_STATUS_OK 0
-#define AQ_STATUS_ERROR 1
-#define AQ_STATUS_ERR_SHAPE_MISMATCH 100
-#define AQ_STATUS_ERR_EMPTY_BUFFER 100
+#include "aquila_status.h"
 
 #define AQ_PREALIGN_NONE 0
 #define AQ_PREALIGN_FLIP 1

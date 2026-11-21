@@ -30,14 +30,17 @@ end function
 
  !------------------------------------------------------------------------------------!
 
-subroutine align_polygon(xy1, xy2, nstars, nmatches, t)
+subroutine align_polygon(xy1, xy2, nstars, nmatches, t, err)
    use polygon_matching, only: find_transform_polygons
+   use aquila_c_binding, only: error_status_t, failed
    class(transform_xyr_t), intent(inout) :: t
    type(source_t), intent(in) :: xy1(:), xy2(:)
    integer, intent(in) :: nstars, nmatches
+   type(error_status_t), intent(inout), optional :: err
    real(r64_k) :: init_dx, init_dy, init_r
 
-   call find_transform_polygons(xy1, xy2, nstars, nmatches, init_dx, init_dy, init_r)
+   call find_transform_polygons(xy1, xy2, nstars, nmatches, init_dx, init_dy, init_r, err)
+   if (failed(err)) return
    t%vec(:3) = [init_dx, init_dy, init_r * t%scale]
 end subroutine
 
@@ -63,7 +66,8 @@ subroutine classic_align(lst0, lst, align_method, params, tx, err, verbose)
    select case (params % prealign)
 
    case (prealign_polygon)
-      call align_polygon(lst0, lst, params%poly_stars, params%poly_matches, xyr)
+      call align_polygon(lst0, lst, params%poly_stars, params%poly_matches, xyr, err)
+      if (failed(err)) return
 
    case (prealign_flip)
       block
@@ -94,7 +98,8 @@ subroutine classic_align(lst0, lst, align_method, params, tx, err, verbose)
    select case (align_method)
 
    case ('polygon')
-      call align_polygon(lst0, lst, params%poly_stars, params%poly_matches, xyr)
+      call align_polygon(lst0, lst, params%poly_stars, params%poly_matches, xyr, err)
+      if (failed(err)) return
       call move_alloc(xyr, tx)
 
    case ('xyr')
@@ -116,7 +121,7 @@ subroutine classic_align(lst0, lst, align_method, params, tx, err, verbose)
       end block
 
    case default
-      call set_err(err, msg="unknown align method: " // trim(align_method) &
+      call set_err(err, code=status_invalid_argument, msg="unknown align method: " // trim(align_method) &
          // "; currently available: affine, xyr, polygon")
       return
    end select

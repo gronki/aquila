@@ -243,7 +243,8 @@ static void parse_expression(
             parent_node = std::make_unique<AstOpNode>(
                 ref_node->refname, std::vector<AstOpNode::OpArg>{}, ref_node->loc);
         }
-        else if (auto *parent_call_node = dynamic_cast<AstOpNode *>(parent_node.get()))
+
+        if (auto *parent_call_node = dynamic_cast<AstOpNode *>(parent_node.get()))
         {
             // stadard chaining: X % f(Y) -> F(X, Y)
             AstOpNode::OpArg first_arg;

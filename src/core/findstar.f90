@@ -285,13 +285,15 @@ end subroutine
 
  !----------------------------------------------------------------------------!
 
-subroutine register_stars(im, list, limit)
+subroutine register_stars(im, list, limit, err)
    use kernels, only: mexhakrn_alloc
+   use aquila_c_binding, only: error_status_t, failed
 
    real(buf_k), intent(in), contiguous :: im(:,:)
    type(source_t), intent(out), allocatable :: list(:)
    real(buf_k), allocatable :: im2(:,:), krn(:,:)
    integer, intent(in), optional :: limit
+   type(error_status_t), intent(inout), optional :: err
    integer(c_int64_t) :: limit_, nstar
    integer(c_int64_t), parameter :: rslice = 32, margin = 5
    type(findstar_params_t) :: param
@@ -300,14 +302,16 @@ subroutine register_stars(im, list, limit)
    if (present(limit)) limit_ = limit
 
    allocate(list(limit_))
-   call register_stars_core(im, size(im, 1, c_size_t), size(im, 2, c_size_t), list, limit_, param, nstar)
+   call register_stars_core(im, size(im, 1, c_size_t), size(im, 2, c_size_t), &
+      list, limit_, param, nstar, err)
+   if (failed(err)) return
 
    list = list(:nstar)
 end subroutine
 
  !----------------------------------------------------------------------------!
 
-subroutine register_stars_c(imd, list, limit, param, nstar) bind(C, name="register_stars")
+subroutine register_stars_c(imd, list, limit, param, nstar, err) bind(C, name="register_stars")
    use aquila_c_binding
 
    type(buffer_descriptor_r32_t), value :: imd
@@ -315,28 +319,33 @@ subroutine register_stars_c(imd, list, limit, param, nstar) bind(C, name="regist
    type(findstar_params_t) :: param
    type(source_t), intent(out) :: list(limit)
    integer(c_int64_t), intent(out) :: nstar
+   type(error_status_t) :: err
 
    real(buf_k), pointer, contiguous :: im(:,:)
 
    im => from_descriptor(imd)
-   call register_stars_core(im, imd%rows, imd%cols, list, limit, param, nstar)
+   call register_stars_core(im, imd%rows, imd%cols, list, limit, param, nstar, err)
 
 end subroutine
 
-subroutine register_stars_core(im, ni, nj, list, limit, param, nstar) bind(C)
+subroutine register_stars_core(im, ni, nj, list, limit, param, nstar, err)
    use convolutions, only: conv2d_fix
    use kernels, only: mexhakrn_alloc, gausskrn_alloc
    use statistics, only: avsd
+   use aquila_c_binding, only: error_status_t, reset_err, failed
 
    integer(c_int64_t), intent(in), value :: ni, nj, limit
    type(findstar_params_t) :: param
    real(buf_k), dimension(:,:), intent(in) :: im(ni,nj)
    type(source_t), intent(out) :: list(limit)
    integer(c_int64_t), intent(out) :: nstar
+   type(error_status_t), optional :: err
    logical(c_bool), allocatable :: master_mask(:,:)
    real(buf_k) :: av, sd
 
    real(buf_k), dimension(:,:), allocatable :: im2(:,:), im3(:,:), krn(:,:)
+
+   call reset_err(err)
 
    krn = mexhakrn_alloc(real(param%blur_radius, r64_k))
 
@@ -345,12 +354,14 @@ subroutine register_stars_core(im, ni, nj, list, limit, param, nstar) bind(C)
    allocate(master_mask(size(im,1), size(im,2)))
 
    call fix_hot_median(im, im2)
-   call conv2d_fix(im2, krn, 'r', im3)
+   call conv2d_fix(im2, krn, 'r', im3, err=err)
+   if (failed(err)) return
    where (im3 < 0) im3 = 0
 
    sd = sum(abs(im3)) / size(im3)
    master_mask(:,:) = (im3 > param%thresh_sd * sd)
-   call mask_margins_c(master_mask, ni, nj, param%margin)
+   call mask_margins_c(master_mask, ni, nj, param%margin, err)
+   if (failed(err)) return
 
    call aqfindstar(im3, master_mask, ni, nj, list, limit, param, nstar)
 

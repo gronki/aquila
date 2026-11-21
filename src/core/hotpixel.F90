@@ -7,17 +7,20 @@ contains
 
  !----------------------------------------------------------------------------!
 
-subroutine find_hot(im, sigma_max, hot_mask)
+subroutine find_hot(im, sigma_max, hot_mask, err)
    use statistics, only: outliers, avsd
+   use aquila_c_binding, only: error_status_t, failed
 
    real(buf_k), contiguous, intent(in) :: im(:,:)
    real(buf_k), intent(in) :: sigma_max
    logical, contiguous, intent(out) :: hot_mask(:,:)
+   type(error_status_t), intent(inout), optional :: err
    real(buf_k) :: av, sd, sg
    integer :: i
 
    hot_mask(:,:) = .true.
-   call outliers(im, hot_mask, 3.0_buf_k, 4, av, sd)
+   call outliers(im, hot_mask, 3.0_buf_k, 4, av, sd, err)
+   if (failed(err)) return
 
    if (cfg_verbose) then
       write (*, '("#", a5, a8)') 'kap', 'nhot'
@@ -32,16 +35,20 @@ subroutine find_hot(im, sigma_max, hot_mask)
    hot_mask = im > av + sg * sd
 end subroutine
 
-subroutine find_hot_c (im, sigma, hot_mask) bind(C, name="find_hot")
+subroutine find_hot_c (im, sigma, hot_mask, err) bind(C, name="find_hot")
    use aquila_c_binding
    type(buffer_descriptor_r32_t), value :: im, hot_mask
    real(buf_k), value :: sigma
+   type(error_status_t) :: err
    logical, allocatable :: logical_mask(:,:)
    real(buf_k), pointer, CONTIGUOUS :: ptr_mask(:,:)
 
+   call reset_err(err)
+
    ptr_mask => from_descriptor(hot_mask)
    allocate(logical_mask(size(ptr_mask,1), size(ptr_mask,2)))
-   call find_hot(from_descriptor(im), sigma, logical_mask)
+   call find_hot(from_descriptor(im), sigma, logical_mask, err)
+   if (failed(err)) return
    ptr_mask(:,:) = merge(1._buf_k, 0._buf_k, logical_mask)
 end subroutine
 

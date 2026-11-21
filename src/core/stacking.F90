@@ -35,11 +35,14 @@ end function
 
  !----------------------------------------------------------------------------!
 
-subroutine mask_margins(mask, margin)
+subroutine mask_margins(mask, margin, err)
    logical, intent(inout) :: mask(:,:)
    integer :: margin, i, j, ni, nj
+   type(error_status_t), intent(inout), optional :: err
+
+   call seterr_if(margin < 0, err, status_invalid_argument, "margin < 0")
+   if (failed(err)) return
    if (margin == 0) return
-   if (margin < 0) error stop "margin < 0"
    ni = size(mask, 1)
    nj = size(mask, 2)
    mask(:min(margin, ni), :) = .false.
@@ -48,11 +51,14 @@ subroutine mask_margins(mask, margin)
    mask(:, max(nj - margin + 1, 1):) = .false.
 end subroutine
 
-subroutine mask_margins_c(mask, ni, nj, margin) bind(C, name="mask_margins")
+subroutine mask_margins_c(mask, ni, nj, margin, err)
    logical(c_bool), intent(inout) :: mask(:,:)
    integer(c_int64_t) :: ni, nj, margin, i, j
+   type(error_status_t), intent(inout), optional :: err
+
+   call seterr_if(margin < 0, err, status_invalid_argument, "margin < 0")
+   if (failed(err)) return
    if (margin == 0) return
-   if (margin < 0) error stop "margin < 0"
    mask(:min(margin, ni), :) = .false.
    mask(max(ni - margin + 1, 1):, :) = .false.
    mask(:, :min(margin, nj)) = .false.
@@ -86,7 +92,7 @@ subroutine normalize_offset_gain_c(buffers, buffers_out, n_buf, margin, err) &
          allocate(imref, source=ptr)
       else
          if (any(shape(imref) /= shape(ptr))) then
-            call set_err(err, msg="buffer shape mismatch")
+            call set_err(err, code=status_invalid_argument, msg="buffer shape mismatch")
             return
          end if
          imref(:,:) = imref + ptr
@@ -97,7 +103,8 @@ subroutine normalize_offset_gain_c(buffers, buffers_out, n_buf, margin, err) &
 
    ! create mask which excludes edges and the brigtenst pixels
    allocate(mask(sz(1), sz(2)), source=.true.)
-   call mask_margins(mask, margin)
+   call mask_margins(mask, margin, err)
+   if (failed(err)) return
    ! call outliers_2d_mask(imref, mask, 3.0_buf_k, 10, av, sd)
    mask(:,:) = mask .and. imref < (minval(imref, mask=mask) + maxval(imref, mask=mask)) / 2
    mask(:,:) = mask .and. ieee_is_normal(imref)
@@ -105,7 +112,7 @@ subroutine normalize_offset_gain_c(buffers, buffers_out, n_buf, margin, err) &
    ! pack it into 1-d array
    np = count(mask, kind=c_double)
    if (np == 0) then
-      call set_err(err, msg="no points eligible for normalization")
+      call set_err(err, code=status_insufficient_data, msg="no points eligible for normalization")
       return
    end if
    allocate(xx(np), yy(np))
@@ -116,7 +123,8 @@ subroutine normalize_offset_gain_c(buffers, buffers_out, n_buf, margin, err) &
       ptr => from_descriptor(buffers(i))
       ptr_out => from_descriptor(buffers_out(i))
       yy(:) = pack(ptr(:,:), mask)
-      call linfit(xx, yy, a, b)
+      call linfit(xx, yy, a, b, err)
+      if (failed(err)) return
       write (stderr, '("NORM frame(",i2,") y = ",f5.3,"x + ",f7.1)') i, a, b
       ptr_out(:,:) = (ptr(:,:) - b) / a
    end do
@@ -194,12 +202,12 @@ subroutine stack_frames_c(frames, n_frames, method_, frame_out, err) &
 
    do i = 1, n_frames
       if (.not. c_associated(frames(i) % data)) then
-         call set_err(err, code=status_err_empty_buffer, &
+         call set_err(err, code=status_insufficient_data, &
             msg="Empty buffer encountered during stacking")
          return
       end if
       if (frames(i)%rows /= frame_out%rows .or. frames(i)%cols /= frame_out%cols) then
-         call set_err(err, code = status_err_shape_mismatch, msg = "mismatch of frame dimensions")
+         call set_err(err, code = status_invalid_argument, msg = "mismatch of frame dimensions")
          return
       end if
    end do

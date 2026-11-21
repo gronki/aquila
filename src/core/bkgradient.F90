@@ -49,12 +49,12 @@ function next_random(state)
 
 end function
 
-subroutine sample_point_stats(data_in, param, boxes, box_stats, err_out)
+subroutine sample_point_stats(data_in, param, boxes, box_stats, err)
 
    real(buf_k) :: data_in(:,:)
    type(box_sample_param_t), intent(in) :: param
    type(box_px_t) :: boxes(param%n_points)
-   type(error_status_t), intent(inout) :: err_out
+   type(error_status_t), intent(inout) :: err
    type(box_stats_t) :: box_stats(param%n_points)
    integer :: ibox
 
@@ -68,10 +68,10 @@ subroutine sample_point_stats(data_in, param, boxes, box_stats, err_out)
 
 end subroutine
 
-subroutine estimate_gradient(buf_in, buf_out, param, err_out) bind(C)
+subroutine estimate_gradient(buf_in, buf_out, param, err) bind(C)
    type(buffer_descriptor_r32_t), value :: buf_in, buf_out
    type(bkgradient_param_t), intent(in) :: param
-   type(error_status_t), intent(inout) :: err_out
+   type(error_status_t), intent(inout) :: err
 
    real(buf_k), pointer :: data_in(:,:), data_out(:,:)
    type(box_stats_t) :: box_stats(param%n_points)
@@ -80,25 +80,29 @@ subroutine estimate_gradient(buf_in, buf_out, param, err_out) bind(C)
    type(bkgradient_model_t) :: model
    type(box_px_t) :: boxes(param%n_points)
 
-   call reset_err(err_out)
+   call reset_err(err)
 
    data_in => from_descriptor(buf_in)
    data_out => from_descriptor(buf_out)
 
    if (any(shape(data_in) /= shape(data_out))) then
-      call set_err(err_out, msg="shape mismatch")
+      call set_err(err, code=status_invalid_argument, msg="shape mismatch")
       return
    end if
 
    call sample_point_stats(data_in, box_sample_param_t( &
       seed=param%seed, n_points=param%n_points, &
       window_size=param%window_size, margin=param%margin), &
-      boxes, box_stats, err_out)
-   if (failed_err(err_out)) return
+      boxes, box_stats, err)
+   if (failed(err)) return
 
    boxes_mask(:) = .true.
-   call sigclip3_r32(box_stats%sd, boxes_mask, real(param%sd_sigma, buf_k), av, sd, mode=clip_hi, fix_av=0._buf_k)
-   call sigclip3_r32(box_stats%av, boxes_mask, real(param%sd_sigma, buf_k), av, sd, mode=clip_hi)
+   call sigclip3_r32(box_stats%sd, boxes_mask, real(param%sd_sigma, buf_k), av, sd, &
+      mode=clip_hi, fix_av=0._buf_k, err=err)
+   if (failed(err)) return
+   call sigclip3_r32(box_stats%av, boxes_mask, real(param%sd_sigma, buf_k), av, sd, &
+      mode=clip_hi, err=err)
+   if (failed(err)) return
 
 #  ifndef NDEBUG
    block
@@ -112,14 +116,14 @@ subroutine estimate_gradient(buf_in, buf_out, param, err_out) bind(C)
 #  endif
 
    if (count(boxes_mask) < 3) then
-      call set_err(err_out, msg="all points for background estimations were rejected")
+      call set_err(err, code=status_insufficient_data, msg="all points for background estimations were rejected")
       return
    end if
 
    call linfit2d(pack(real(box_stats%x, buf_k), boxes_mask), pack(real(box_stats%y, buf_k), boxes_mask),&
-      pack(box_stats%av - real(param%sigma_shift, buf_k) * box_stats%sd, boxes_mask), model%a, model%b, model%c, err_out)
+      pack(box_stats%av - real(param%sigma_shift, buf_k) * box_stats%sd, boxes_mask), model%a, model%b, model%c, err)
 
-   if (failed_err(err_out)) return
+   if (failed(err)) return
 
    call generate_background(data_out, param, model)
 

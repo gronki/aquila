@@ -196,12 +196,14 @@ end if
 
   !--------------------------------------------------------------------------!
 
-  subroutine match_polygons(t1, t2, matches)
+  subroutine match_polygons(t1, t2, matches, err)
     ! analyze two lists of polygons, and find the best matching ones, based
     ! of a vector of translation, rotation and scale independent characteristics.
+    use aquila_c_binding, only: error_status_t, seterr_if, status_insufficient_data
 
     type(polygon), intent(in) :: t1(:), t2(:)       ! two polygon lists
     type(polygon_match), intent(out) :: matches(:)  ! best polygon matches
+    type(error_status_t), intent(inout), optional :: err  ! set if too few matches are found
 
     integer :: i, j, nmatches_cur, i_worst, nmatches
     type(match_result_t) :: result
@@ -241,7 +243,8 @@ end if
       end do
     end do
 
-    if (nmatches_cur < nmatches) error stop "insufficient matches between images"
+    call seterr_if(nmatches_cur < nmatches, err, status_insufficient_data, &
+      "insufficient matches between images")
 
   end subroutine match_polygons
 
@@ -357,25 +360,34 @@ end if
 
   !--------------------------------------------------------------------------!
 
-  subroutine find_transform_polygons(ls1, ls2, nstars, nmatches, dx, dy, r)
+  subroutine find_transform_polygons(ls1, ls2, nstars, nmatches, dx, dy, r, err)
     ! perfrom the polygon-matching estimation of translation and rotation angle
     ! based on a list of detected sources.
+    use aquila_c_binding, only: error_status_t, failed, seterr_if, &
+      status_insufficient_data
 
     type(source_t), intent(in) :: ls1(:), ls2(:) ! lists of detected sources
     integer, intent(in) :: nstars               ! how many stars to use
     integer, intent(in) :: nmatches             ! how many best matches to analyze
     real(real64), intent(out) :: dx, dy, r      ! output translation and rotation angle
+    type(error_status_t), intent(inout), optional :: err  ! set if the images cannot be matched
 
     type(polygon), allocatable :: t1(:), t2(:)
     type(polygon_match), allocatable :: matches(:)
     type(match_result_t), allocatable :: results(:)
     integer i
 
+    ! polygons are built from the first nstars sources of each list
+    call seterr_if(min(size(ls1), size(ls2)) < nstars, err, status_insufficient_data, &
+      "fewer detected stars than requested for polygon matching")
+    if (failed(err)) return
+
     allocate(matches(nmatches), results(nmatches))
-    
+
     call find_star_polygons(ls1, nstars, t1)
     call find_star_polygons(ls2, nstars, t2)
-    call match_polygons(t1, t2, matches)
+    call match_polygons(t1, t2, matches, err)
+    if (failed(err)) return
     call compute_match_transform(matches, results)
     call process_best_matches(pack(matches, results%passed), &
       pack(results, results%passed), dx, dy, r)

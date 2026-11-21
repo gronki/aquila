@@ -26,7 +26,10 @@ int main(int argc, char **argv)
         const std::int64_t max_stars = 256;
         source_t src[max_stars];
         findstar_params_t param = default_findstar_params();
-        register_stars(c_buf(buf), src, max_stars, &param, &nstar);
+        error_status_t err;
+        register_stars(c_buf(buf), src, max_stars, &param, &nstar, &err);
+        if (err.status)
+            throw std::runtime_error(err.message);
         cout << nstar << endl;
         for (std::int64_t i = 0; i < nstar; i++)
         {

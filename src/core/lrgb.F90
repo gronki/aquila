@@ -35,7 +35,7 @@ subroutine equalize_background(buffers, nbuf, param, err) bind(C)
 
    call reset_err(err)
    if (nbuf < 1) then
-      call set_err(err, msg="At least one buffer required to perform white balance")
+      call set_err(err, code=status_invalid_argument, msg="At least one buffer required to perform white balance")
       return
    end if
 
@@ -44,7 +44,7 @@ subroutine equalize_background(buffers, nbuf, param, err) bind(C)
 
    do ibuf = 1, nbuf
       if (buffers(ibuf) % rows /= nrows .or. buffers(ibuf) % cols /= ncols) then
-         call set_err(err, msg="Incompatible buffer dimensions!")
+         call set_err(err, code=status_invalid_argument, msg="Incompatible buffer dimensions!")
          return
       end if
    end do
@@ -63,7 +63,8 @@ subroutine equalize_background(buffers, nbuf, param, err) bind(C)
    end do
    avgbuf(:,:) = avgbuf(:,:) / nbuf
 
-   call outliers(avgbuf, mask_bg, param%sigma, param%niter, av, sd)
+   call outliers(avgbuf, mask_bg, param%sigma, param%niter, av, sd, err)
+   if (failed(err)) return
    mask_st = mask_st .and. (avgbuf >= av + param%sigma_star * sd)
 
    do ibuf = 1, nbuf

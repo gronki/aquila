@@ -169,7 +169,7 @@ endif()
 
 install(TARGETS aquila LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
 # aquila.h is useless without the generated prototypes it includes
-install(FILES src/c_binding/aquila.h src/c_binding/aquila_gen.h
+install(FILES src/c_binding/aquila.h src/c_binding/aquila_gen.h src/c_binding/aquila_status.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
 if (AQUILA_TESTS)

@@ -8,8 +8,11 @@ namespace aquila::ops
 REGISTER(HotFindOp);
 ValuePtr HotFindOp::run(const values::BufferValue &im, const Real &sigma) const
 {
+    error_status_t err;
     Buffer<real_buf_t> result(im.buffer.cols(), im.buffer.rows());
-    find_hot(c_buf(im.buffer), sigma, c_buf(result));
+    find_hot(c_buf(im.buffer), sigma, c_buf(result), &err);
+    if (err.status)
+        throw std::runtime_error(std::string("find_hot failed: ") + err.message);
     return std::make_unique<values::BufferValue>(std::move(result), im.info);
 }
 

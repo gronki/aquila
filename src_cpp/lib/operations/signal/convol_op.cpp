@@ -8,12 +8,12 @@ ValuePtr ConvolOp::run(const values::BufferValue &buf,
     const values::BufferValue &krn,
     const std::string &edges) const
 {
-    int err;
+    error_status_t err;
     Buffer<real_buf_t> result(buf.buffer.cols(), buf.buffer.rows());
     conv2d_smallkernel(
         c_buf(buf.buffer), c_buf(krn.buffer), edges.c_str(), c_buf(result), true, &err);
-    if (err)
-        throw std::runtime_error("Convolution failed.");
+    if (err.status)
+        throw std::runtime_error(std::string("Convolution failed: ") + err.message);
     return std::make_unique<values::BufferValue>(std::move(result), buf.info);
 }
 
@@ -34,9 +34,17 @@ ValuePtr DeconvOp::run(const values::BufferValue &buf,
     const Real &strength,
     const Real &niter) const
 {
+    error_status_t err;
     Buffer<real_buf_t> result(buf.buffer.cols(), buf.buffer.rows());
-    deconvol_lr(
-        c_buf(buf.buffer), c_buf(krn.buffer), strength, (int)niter, c_buf(result), true);
+    deconvol_lr(c_buf(buf.buffer),
+        c_buf(krn.buffer),
+        strength,
+        (int)niter,
+        c_buf(result),
+        true,
+        &err);
+    if (err.status)
+        throw std::runtime_error(std::string("Deconvolution failed: ") + err.message);
     return std::make_unique<values::BufferValue>(std::move(result), buf.info);
 }
 

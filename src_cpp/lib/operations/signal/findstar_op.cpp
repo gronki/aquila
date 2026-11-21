@@ -19,7 +19,11 @@ ValuePtr FindstarOp::run(const values::BufferValue &frame,
 {
     std::vector<source_t> sources(limit);
     std::int64_t nstar;
-    register_stars(c_buf(frame.buffer), sources.data(), limit, &params.data, &nstar);
+    error_status_t err;
+    register_stars(
+        c_buf(frame.buffer), sources.data(), limit, &params.data, &nstar, &err);
+    if (err.status)
+        throw std::runtime_error(std::string("findstar failed: ") + err.message);
     sources.resize(nstar);
     return std::make_unique<values::SourceListValue>(
         std::move(sources), frame.buffer.cols(), frame.buffer.rows());

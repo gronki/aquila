@@ -12,12 +12,13 @@ void write_png_mono(const Str &fn, const values::BufferValue &data)
 
     utils::PngWriteWrapper writer(fn);
 
-    auto converted = apply(data.buffer.view(),
+    auto converted = apply(
         [](float f) -> T
         {
             float clipped = f < 0. ? 0. : f > 1. ? 1. : f;
             return (T)(clipped * (T)(-1));
-        });
+        },
+        data.buffer.view());
 
     writer.write(converted.view());
 }
@@ -34,9 +35,9 @@ void write_png_rgb(const Str &fn,
         float clipped = f < 0. ? 0. : f > 1. ? 1. : f;
         return (T)(clipped * (T)(-1));
     };
-    auto converted_r = apply(data_r.buffer.view(), to_bits);
-    auto converted_g = apply(data_g.buffer.view(), to_bits);
-    auto converted_b = apply(data_b.buffer.view(), to_bits);
+    auto converted_r = apply(to_bits, data_r.buffer.view());
+    auto converted_g = apply(to_bits, data_g.buffer.view());
+    auto converted_b = apply(to_bits, data_b.buffer.view());
 
     writer.write_rgb(converted_r.view(), converted_g.view(), converted_b.view());
 }

@@ -20,7 +20,7 @@ std::unique_ptr<Value> apply_unitary(const Value &a, F op, Args &&...args)
 
     if (buffer_ptr)
         return std::make_unique<values::BufferValue>(
-            apply(buffer_ptr->buffer.view(), op), buffer_ptr->info, args...);
+            apply(op, buffer_ptr->buffer.view()), buffer_ptr->info, args...);
 
     throw std::runtime_error(
         std::string("Value not suitable for arithmetic operation: ") + a.str());
@@ -46,15 +46,15 @@ std::unique_ptr<Value> apply_binary(const Value &a, const Value &b, F op, Args &
                 + a.str() + " and " + b.str());
         }
         return std::make_unique<values::BufferValue>(
-            apply(buffer_ptr_a->buffer.view(), buffer_ptr_b->buffer.view(), op), args...);
+            apply(op, buffer_ptr_a->buffer.view(), buffer_ptr_b->buffer.view()), args...);
     }
 
     if (scalar_ptr_a && buffer_ptr_b)
     {
         real_buf_t xa = scalar_ptr_a->value;
         return std::make_unique<values::BufferValue>(
-            apply(buffer_ptr_b->buffer.view(),
-                [xa, op](real_buf_t xb) -> real_buf_t { return op(xa, xb); }),
+            apply([xa, op](real_buf_t xb) -> real_buf_t { return op(xa, xb); },
+                buffer_ptr_b->buffer.view()),
             args...);
     }
 
@@ -62,8 +62,8 @@ std::unique_ptr<Value> apply_binary(const Value &a, const Value &b, F op, Args &
     {
         real_buf_t xb = scalar_ptr_b->value;
         return std::make_unique<values::BufferValue>(
-            apply(buffer_ptr_a->buffer.view(),
-                [xb, op](real_buf_t xa) -> real_buf_t { return op(xa, xb); }),
+            apply([xb, op](real_buf_t xa) -> real_buf_t { return op(xa, xb); },
+                buffer_ptr_a->buffer.view()),
             args...);
     }
 
@@ -102,10 +102,10 @@ std::unique_ptr<Value> apply_tertiary(
             throw std::runtime_error(std::string("buffers do not match in dimensions: ")
                 + a.str() + " and " + b.str() + " and " + c.str());
         }
-        return std::make_unique<values::BufferValue>(apply(buffer_ptr_a->buffer.view(),
+        return std::make_unique<values::BufferValue>(apply(op,
+                                                         buffer_ptr_a->buffer.view(),
                                                          buffer_ptr_b->buffer.view(),
-                                                         buffer_ptr_c->buffer.view(),
-                                                         op),
+                                                         buffer_ptr_c->buffer.view()),
             args...);
     }
 
@@ -120,10 +120,10 @@ std::unique_ptr<Value> apply_tertiary(
         }
         real_buf_t xa = scalar_ptr_a->value;
         return std::make_unique<values::BufferValue>(
-            apply(buffer_ptr_b->buffer.view(),
-                buffer_ptr_c->buffer.view(),
-                [xa, op](real_buf_t xb, real_buf_t xc) -> real_buf_t
-                { return op(xa, xb, xc); }),
+            apply([xa, op](real_buf_t xb, real_buf_t xc) -> real_buf_t
+                { return op(xa, xb, xc); },
+                buffer_ptr_b->buffer.view(),
+                buffer_ptr_c->buffer.view()),
             args...);
     }
 
@@ -136,10 +136,10 @@ std::unique_ptr<Value> apply_tertiary(
         }
         real_buf_t xb = scalar_ptr_b->value;
         return std::make_unique<values::BufferValue>(
-            apply(buffer_ptr_a->buffer.view(),
-                buffer_ptr_c->buffer.view(),
-                [xb, op](real_buf_t xa, real_buf_t xc) -> real_buf_t
-                { return op(xa, xb, xc); }),
+            apply([xb, op](real_buf_t xa, real_buf_t xc) -> real_buf_t
+                { return op(xa, xb, xc); },
+                buffer_ptr_a->buffer.view(),
+                buffer_ptr_c->buffer.view()),
             args...);
     }
 
@@ -152,10 +152,10 @@ std::unique_ptr<Value> apply_tertiary(
         }
         real_buf_t xc = scalar_ptr_c->value;
         return std::make_unique<values::BufferValue>(
-            apply(buffer_ptr_a->buffer.view(),
-                buffer_ptr_b->buffer.view(),
-                [xc, op](real_buf_t xa, real_buf_t xb) -> real_buf_t
-                { return op(xa, xb, xc); }),
+            apply([xc, op](real_buf_t xa, real_buf_t xb) -> real_buf_t
+                { return op(xa, xb, xc); },
+                buffer_ptr_a->buffer.view(),
+                buffer_ptr_b->buffer.view()),
             args...);
     }
 
@@ -166,8 +166,8 @@ std::unique_ptr<Value> apply_tertiary(
         real_buf_t xb = scalar_ptr_b->value;
         real_buf_t xc = scalar_ptr_c->value;
         return std::make_unique<values::BufferValue>(
-            apply(buffer_ptr_a->buffer.view(),
-                [xb, xc, op](real_buf_t xa) -> real_buf_t { return op(xa, xb, xc); }),
+            apply([xb, xc, op](real_buf_t xa) -> real_buf_t { return op(xa, xb, xc); },
+                buffer_ptr_a->buffer.view()),
             args...);
     }
 
@@ -176,8 +176,8 @@ std::unique_ptr<Value> apply_tertiary(
         real_buf_t xc = scalar_ptr_c->value;
         real_buf_t xa = scalar_ptr_a->value;
         return std::make_unique<values::BufferValue>(
-            apply(buffer_ptr_b->buffer.view(),
-                [xa, xc, op](real_buf_t xb) -> real_buf_t { return op(xa, xb, xc); }),
+            apply([xa, xc, op](real_buf_t xb) -> real_buf_t { return op(xa, xb, xc); },
+                buffer_ptr_b->buffer.view()),
             args...);
     }
 
@@ -186,8 +186,8 @@ std::unique_ptr<Value> apply_tertiary(
         real_buf_t xa = scalar_ptr_a->value;
         real_buf_t xb = scalar_ptr_b->value;
         return std::make_unique<values::BufferValue>(
-            apply(buffer_ptr_c->buffer.view(),
-                [xa, xb, op](real_buf_t xc) -> real_buf_t { return op(xa, xb, xc); }),
+            apply([xa, xb, op](real_buf_t xc) -> real_buf_t { return op(xa, xb, xc); },
+                buffer_ptr_c->buffer.view()),
             args...);
     }
 

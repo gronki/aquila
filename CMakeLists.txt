@@ -16,19 +16,6 @@ set(CMAKE_INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}:$ORIGIN")
 
 string(TOUPPER "${CMAKE_BUILD_TYPE}" BUILD_TYPE)
 
-if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    set (DEBUG_BASE "-Og")
-else ()
-    set (DEBUG_BASE "-O0")
-endif ()
-
-set (CMAKE_C_FLAGS_DEBUG "-g ${DEBUG_BASE}") 
-set (CMAKE_CXX_FLAGS_DEBUG "-g ${DEBUG_BASE}")
-set (CMAKE_Fortran_FLAGS_DEBUG "-g ${DEBUG_BASE}")
-set (CMAKE_C_FLAGS_RELEASE "-g1 -O2")
-set (CMAKE_CXX_FLAGS_RELEASE "-g1 -O2")
-set (CMAKE_Fortran_FLAGS_RELEASE "-g1 -O2")
-
 if (CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     if(NOT DEFINED AQUILA_MARCH OR AQUILA_MARCH STREQUAL "")
         set(AQUILA_MARCH "-march=x86-64-v2")
@@ -38,7 +25,6 @@ endif()
 add_compile_options(${AQUILA_MARCH})
 
 add_compile_options($<$<COMPILE_LANG_AND_ID:Fortran,IntelLLVM>:-heap-arrays>)
-add_compile_options($<$<NOT:$<CONFIG:DEBUG>>:-DNDEBUG>)
 
 find_package(PkgConfig REQUIRED)
 
@@ -146,7 +132,6 @@ file(GLOB_RECURSE AQUILA_SOURCES CONFIGURE_DEPENDS
 
 add_library(aquila SHARED ${AQUILA_SOURCES})
 target_include_directories(aquila PUBLIC src/c_binding)
-target_compile_options(aquila PRIVATE $<$<CONFIG:RELEASE>:-O3>)
 target_link_libraries(aquila PUBLIC png_target cfitsio)
 
 if (AQUILA_PARALLEL)
@@ -186,11 +171,9 @@ endif()
 
 add_executable(aqstack app/aqstack.f90)
 target_link_libraries(aqstack PRIVATE aquila)
-target_compile_options(aqstack PRIVATE $<$<CONFIG:RELEASE>:-O3>)
 
 add_executable(aqlrgb app/aqlrgb.F90)
 target_link_libraries(aqlrgb PRIVATE aquila)
-target_compile_options(aqlrgb PRIVATE $<$<CONFIG:RELEASE>:-O3>)
 
 if (AQUILA_PARALLEL)
     target_link_libraries(aqstack PRIVATE OpenMP::OpenMP_Fortran)
@@ -226,15 +209,12 @@ endforeach()
 endif()
 
 file(GLOB_RECURSE libaq2_SOURCES CONFIGURE_DEPENDS
-    src_cpp/lib/*.f90
-    src_cpp/lib/*.F90
     src_cpp/lib/*.cpp
     src_cpp/lib/*.hpp
 )
 
 add_library(aquila2 SHARED ${libaq2_SOURCES})
 target_include_directories(aquila2 PUBLIC src_cpp/lib)
-target_compile_options(aquila2 PRIVATE $<$<CONFIG:RELEASE>:-O3>)
 
 if (AQUILA_PARALLEL)
     target_link_libraries(aquila2 PRIVATE OpenMP::OpenMP_CXX)

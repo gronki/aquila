@@ -89,14 +89,14 @@ public:
 
 class OpNode : public ExecNode
 {
-    std::unique_ptr<Operation> op;
+    std::shared_ptr<Operation> op;
     std::vector<std::unique_ptr<ExecNode>> args;
     const ArgManifest &manifest;
     std::vector<ArgMatch> match;
     value_trace_t trace(ExecCtx ctx) const override;
 
 public:
-    OpNode(std::unique_ptr<Operation> op,
+    OpNode(std::shared_ptr<Operation> op,
         std::vector<std::unique_ptr<ExecNode>> args,
         std::vector<std::string> keys);
     Ptr<Value> yield(ExecCtx ctx) const override;

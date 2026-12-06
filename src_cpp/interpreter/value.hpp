@@ -178,6 +178,7 @@ public:
 
     const T *operator->() const noexcept { return ptr.get(); }
     const T *get() const noexcept { return ptr.get(); }
+    std::shared_ptr<const T> get_shared() const { return ptr; }
     explicit operator bool() const noexcept { return (bool)ptr; }
     value_trace_t get_trace() const
     {
@@ -287,6 +288,16 @@ inline Ptr<T> value_cast(Ptr<U> other)
     if (!__is_compatible<T>(other->get_type()))
         return {};
     return other;
+}
+
+template <ValueConcept T, ValueConcept U>
+inline std::shared_ptr<const T> value_cast(std::shared_ptr<U> other)
+{
+    if (!other)
+        return {};
+    if (!__is_compatible<T>(other->get_type()))
+        return {};
+    return std::static_pointer_cast<const T>(other);
 }
 
 using Real = double;

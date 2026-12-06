@@ -51,7 +51,8 @@ struct ArgManifest
 
 struct Operation
 {
-    Operation() {}
+    std::mutex setup_mtx;
+    bool is_setup = false;
     enum class Tracing
     {
         DEFAULT,
@@ -59,6 +60,16 @@ struct Operation
         FROM_RETVAL,
         UNTRACEABLE
     };
+    virtual void setup() {}
+    void setup_once()
+    {
+        std::lock_guard<std::mutex> setup_lock(setup_mtx);
+        if (!is_setup)
+        {
+            is_setup = true;
+            setup();
+        }
+    }
     virtual const ArgManifest &arg_manifest() const
     {
         static const ArgManifest manifest{ArgSpec{.name = ARG_ELLIPSIS}};
@@ -99,14 +110,7 @@ std::vector<ValuePtr> build_ptrs_from_match(
 std::vector<value_trace_t> build_traces_from_match(
     const std::vector<value_trace_t> &traces, const std::vector<ArgMatch> &match);
 
-using OpFactory = std::unique_ptr<Operation> (*)();
-
-struct OpDbEntry
-{
-    OpFactory factory;
-    std::string signature_str, description;
-};
-using OpDatabase = std::map<std::string, OpDbEntry>;
+using OpDatabase = std::map<std::string, std::shared_ptr<Operation>>;
 
 OpDatabase &global_op_db();
 
@@ -115,16 +119,11 @@ struct register_op_global
 {
     register_op_global()
     {
-        OpClass op;
-        auto name = op.name();
+        auto op = std::make_shared<OpClass>();
+        auto name = op->name();
 
-        OpDbEntry entry;
-        entry.factory = []() -> std::unique_ptr<aquila::interpreter::Operation>
-        { return std::make_unique<OpClass>(); };
-        entry.signature_str = op.signature_str();
-        entry.description = op.description();
-
-        auto [it, inserted] = aquila::interpreter::global_op_db().insert({name, entry});
+        auto [it, inserted] =
+            aquila::interpreter::global_op_db().insert({name, std::move(op)});
 
         if (!inserted)
         {

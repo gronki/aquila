@@ -37,10 +37,10 @@ bool RefNode::trivial(ExecCtx ctx) const
         && !value_cast<const dummy_value_t>(ctx.ns.get(refname).get());
 }
 
-OpNode::OpNode(std::unique_ptr<Operation> op,
+OpNode::OpNode(std::shared_ptr<Operation> op,
     std::vector<std::unique_ptr<ExecNode>> args,
     std::vector<std::string> keys) :
-    op(std::move(op)), args(std::move(args)), manifest(this->op->arg_manifest()),
+    op(op), args(std::move(args)), manifest(this->op->arg_manifest()),
     match(match_arguments(manifest, keys))
 {
 }
@@ -377,8 +377,11 @@ Ptr<Value> OpNode::yield(ExecCtx ctx) const
     {
         arg_results.push_back(args[iarg]->yield(ctx));
     }
+
     try
     {
+        op->setup_once();
+
         std::cout << "Executing: " << op->name() << std::endl;
         auto result = op_call_with_sequencing(
             *op, build_ptrs_from_match(arg_results, match), match, false, true);

@@ -123,7 +123,7 @@ void display_completions(char **matches, int num_matches, int max_length)
         }
         else
         {
-            const auto &sig = it->second.signature_str;
+            const auto &sig = it->second->signature_str();
             len = sig.size();
             new_matches[imatch] = (char *)malloc(sizeof(char) * (len + 1));
             strcpy(new_matches[imatch], sig.c_str());
@@ -213,12 +213,14 @@ time are saved. If any of these changes, the computations will rerun.
 
     for (const auto &entry : db)
     {
-        std::cout << std::setw(24) << entry.second.signature_str << std::setw(0);
-        if (entry.second.description != "")
+        auto signature_str = entry.second->signature_str();
+        auto description = entry.second->description();
+        std::cout << std::setw(24) << signature_str << std::setw(0);
+        if (description != "")
         {
-            if (entry.second.signature_str.size() > 24)
+            if (signature_str.size() > 24)
                 std::cout << std::endl << "                        ";
-            std::cout << " -- " << entry.second.description;
+            std::cout << " -- " << description;
         }
         std::cout << std::endl;
     }
@@ -240,8 +242,8 @@ void handle_help(std::string input)
         print_all_commands();
         return;
     }
-    std::cout << it->second.signature_str << std::endl
-              << it->second.description << std::endl;
+    std::cout << it->second->signature_str() << std::endl
+              << it->second->description() << std::endl;
 }
 
 int main()

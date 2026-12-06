@@ -37,13 +37,12 @@ static std::unique_ptr<ExecNode> build_op_node(
     auto op_it = opdb.find(ast_op_node.opname);
     if (op_it == opdb.end())
         throw std::runtime_error(std::string("Operation not found: ") + ast_op_node.opname);
-    const OpDbEntry &op_entry = op_it->second;
-    auto op = op_entry.factory();
+    auto &op = op_it->second;
 
     if (!op)
         throw std::logic_error("Null operation pointer.");
 
-    return std::make_unique<OpNode>(std::move(op), std::move(args), keys);
+    return std::make_unique<OpNode>(op, std::move(args), keys);
 }
 
 std::unique_ptr<ExecNode> build_exec_tree(

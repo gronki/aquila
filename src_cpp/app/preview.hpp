@@ -32,7 +32,7 @@ struct view_param_t
 
 struct image_payload_t
 {
-    std::vector<Buffer<real_buf_t>> bufs;
+    std::vector<std::shared_ptr<const values::BufferValue>> bufs;
     float im_av = 0, im_sd = 1;
     bool matching_size;
 };
@@ -47,13 +47,13 @@ class AquilaWindow
         std::atomic_bool done{false};
         std::mutex payload_mutex;
         image_payload_t payload;
-        void update(const std::vector<const values::BufferValue *> &);
+        void update(const std::vector<std::shared_ptr<const values::BufferValue>> &);
     };
 
     std::unique_ptr<WindowThread> thread;
 
 public:
-    void update(const Value *);
+    void update(std::shared_ptr<const Value>);
 };
 
 }; // namespace aquila::app
